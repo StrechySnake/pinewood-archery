@@ -1,0 +1,18 @@
+{
+  "name": "pinewood-archery",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --minify --outfile=docs/game.js && cp index.html docs/ && mkdir -p docs/assets && cp assets/* docs/assets/",
+    "test": "node --test test/*.test.mjs",
+    "test:vr": "node test/browser.mjs test/vr-smoke.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@webxr-input-profiles/assets": "1.0.20",
+    "esbuild": "0.28.2",
+    "iwer": "2.10.0"
+  }
+}

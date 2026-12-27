@@ -1,0 +1,27 @@
+// All sound is synthesised, so there is nothing to download.
+export class Audio3D {
+  constructor() { this.vol = .8; }
+  start() {
+    if (this.c) return this.c.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(); this.out = c.createGain(); this.out.gain.value = this.vol; const cp = c.createDynamicsCompressor(); this.out.connect(cp).connect(c.destination);
+    const n = this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const layer = (type, f, q, g) => { const s = c.createBufferSource(); s.buffer = n; s.loop = true; s.playbackRate.value = .7 + Math.random() * .5; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const G = c.createGain(); G.gain.value = g; s.connect(b).connect(G).connect(this.out); s.start(); return { b, G }; };
+    this.low = layer('lowpass', 220, .4, .0); this.air = layer('bandpass', 700, .5, 0); this.leaf = layer('highpass', 2600, .3, 0); this.creak = layer('bandpass', 420, 9, 0); this.nextBird = c.currentTime + 2; c.resume();
+  }
+  setVol(v) { this.vol = v; if (this.out) this.out.gain.value = v; }
+  listen(p, f, u) { if (!this.c) return; const l = this.c.listener; if (l.positionX) { const t = this.c.currentTime; l.positionX.setTargetAtTime(p.x, t, .02); l.positionY.setTargetAtTime(p.y, t, .02); l.positionZ.setTargetAtTime(p.z, t, .02); l.forwardX.setTargetAtTime(f.x, t, .02); l.forwardY.setTargetAtTime(f.y, t, .02); l.forwardZ.setTargetAtTime(f.z, t, .02); l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z; } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); } this.lp = p; }
+  wind(w, drawRate) { if (!this.c) return; const t = this.c.currentTime, k = Math.min(1, w / 7); this.low.G.gain.setTargetAtTime(.05 + .5 * k * k, t, .3); this.air.G.gain.setTargetAtTime(.006 + .10 * k ** 1.6, t, .25); this.air.b.frequency.setTargetAtTime(450 + 600 * k, t, .3); this.leaf.G.gain.setTargetAtTime(.004 + .05 * k ** 1.3, t, .4); this.creak.G.gain.setTargetAtTime(Math.min(.12, Math.abs(drawRate) * .16), t, .04);
+    if (t > this.nextBird) { this.nextBird = t + 1.5 + Math.random() * 7; const a = Math.random() * 6.28, r = 14 + Math.random() * 25, p = this.lp || { x: 0, y: 0, z: 0 }; this.bird({ x: p.x + Math.cos(a) * r, y: p.y + 7, z: p.z + Math.sin(a) * r }); } }
+  at(p, ref = 2) { const n = this.c.createPanner(); n.panningModel = 'HRTF'; n.distanceModel = 'inverse'; n.refDistance = ref; n.rolloffFactor = .8; if (n.positionX) { n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = p.z; } else n.setPosition(p.x, p.y, p.z); n.connect(this.out); return n; }
+  /** Sound from far away arrives late. */
+  lag(p) { const l = this.lp || p; return Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z) / 343; }
+  burst(p, { type = 'lowpass', f = 800, f2 = f, q = 1, g = 1, d = .1, ref = 2, delay = 0 }) { if (!this.c) return; const c = this.c, t = c.currentTime + this.lag(p) + delay, s = c.createBufferSource(); s.buffer = this.noise; const b = c.createBiquadFilter(); b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f2, t + d); const G = c.createGain(); G.gain.setValueAtTime(0, t); G.gain.linearRampToValueAtTime(g, t + .002); G.gain.exponentialRampToValueAtTime(.0005, t + d); s.connect(b).connect(G).connect(this.at(p, ref)); s.start(t, Math.random() * 3, d + .05); }
+  tone(p, { f = 200, f2 = f, g = .3, d = .2, type = 'sine', ref = 2, delay = 0 }) { if (!this.c) return; const c = this.c, t = c.currentTime + this.lag(p) + delay, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + d); const G = c.createGain(); G.gain.setValueAtTime(0, t); G.gain.linearRampToValueAtTime(g, t + .003); G.gain.exponentialRampToValueAtTime(.0004, t + d); o.connect(G).connect(this.at(p, ref)); o.start(t); o.stop(t + d + .05); }
+  bird(p) { const f = 2400 + Math.random() * 2600, n = 2 + Math.floor(Math.random() * 6), gap = .09 + Math.random() * .12, up = Math.random() < .5; for (let i = 0; i < n; i++) this.tone(p, { f: f * (1 + (i % 2) * .12), f2: f * (up ? 1.25 : .8), g: .12, d: gap * .8, ref: 6, delay: i * gap }); }
+  release(p, k) { this.burst(p, { f: 2600, f2: 300, g: .9 * k, d: .07 }); this.tone(p, { f: 165, f2: 120, g: .5 * k, d: .28, type: 'triangle' }); this.tone(p, { f: 78, f2: 62, g: .6 * k, d: .16 }); this.burst(p, { type: 'bandpass', f: 3800, f2: 1500, q: 1.5, g: .18 * k, d: .4, delay: .02 }); }
+  click(p) { this.tone(p, { f: 3100, f2: 2200, g: .35, d: .025, type: 'square' }); this.burst(p, { type: 'highpass', f: 3500, g: .5, d: .02 }); }
+  nock(p) { this.tone(p, { f: 1500, f2: 900, g: .25, d: .03, type: 'square' }); }
+  thud(p, wood) { this.burst(p, { f: wood ? 1800 : 900, f2: wood ? 300 : 120, g: 2.4, d: wood ? .12 : .16, ref: 9 }); this.tone(p, { f: wood ? 260 : 120, f2: wood ? 140 : 60, g: 1.6, d: .16, ref: 9 }); if (wood) for (let i = 0; i < 6; i++) this.tone(p, { f: 95, f2: 80, g: .5 * .7 ** i, d: .05, ref: 9, delay: .03 + i * .035 }); }
+  beep(p, n) { for (let i = 0; i < n; i++) this.tone(p, { f: 980, g: .3, d: .28, type: 'square', delay: i * .45, ref: 3 }); }
+  ui(p) { this.tone(p, { f: 700, f2: 900, g: .15, d: .05 }); }
+  chime(p) { [523, 659, 784, 1047].forEach((f, i) => this.tone(p, { f, g: .25, d: .6, delay: i * .11, ref: 3 })); }
+}
